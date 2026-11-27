@@ -131,10 +131,14 @@ def run_phase4_end_to_end():
     pat_rows = meta_df[meta_df["Patient_ID"] == pid]
     pat_profile = pat_rows.iloc[0].to_dict() if len(pat_rows) > 0 else {"Patient_ID": pid, "age": 45, "sex_male": 1}
 
-    z_sample = latents["z_test"][sample_idx]
-    x_last_sample = np.zeros(6, dtype=np.float32)
-
-    sim_res = run_probabilistic_trajectory_simulation(z_sample, x_last_sample, n_monte_carlo=50)
+    # Use the same aligned serving route as the application. Never substitute
+    # a zero normalized last observation or an unrelated static profile.
+    project_root = os.path.dirname(curr_dir)
+    sys.path.insert(0, os.path.join(project_root, "src"))
+    from healthcare_app.research import ResearchPipeline
+    aligned = ResearchPipeline().run_inference_for_patient(pid, 50)
+    pat_profile = aligned["pat_profile"]
+    sim_res = aligned["trajectory_simulation"]
 
     p50_traj = sim_res["p50"]
     doc_report, citations, engine_mode = synthesizer.generate_doctor_report(pat_profile, p50_traj, use_llm=False)
@@ -150,8 +154,8 @@ def run_phase4_end_to_end():
 
     for i, col in enumerate(sim_res["target_cols"]):
         ax = axes[i]
-        ax.plot(days, sim_res["p50"][:, i], color="#1f77b4", lw=2, label="Median Forecast (P50)")
-        ax.fill_between(days, sim_res["p10"][:, i], sim_res["p90"][:, i], color="#1f77b4", alpha=0.25, label="10th-90th Percentile")
+        ax.plot(days, sim_res["p50"][:, i], color="#1f77b4", lw=2, label="Research central path (P50)")
+        ax.fill_between(days, sim_res["p10"][:, i], sim_res["p90"][:, i], color="#1f77b4", alpha=0.25, label="10th-90th sensitivity percentiles")
         ax.set_title(col, fontsize=11, fontweight="bold")
         ax.set_xlabel("Horizon (Days)", fontsize=9)
         unit = "mg/dL" if "glucose" in col else "%"
@@ -159,7 +163,7 @@ def run_phase4_end_to_end():
         ax.grid(True, alpha=0.3)
         ax.legend(loc="best", fontsize=8)
 
-    plt.suptitle(f"Phase 4: Probabilistic Trajectory Rollout (Patient {pid})", fontsize=13, fontweight="bold")
+    plt.suptitle(f"Phase 4: Uncalibrated sensitivity rollout (Patient {pid})", fontsize=13, fontweight="bold")
     plt.tight_layout()
     plot_file = os.path.join(curr_dir, "probabilistic_trajectory_simulation.png")
     plt.savefig(plot_file, dpi=300)

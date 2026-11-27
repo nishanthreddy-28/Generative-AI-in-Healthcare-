@@ -288,6 +288,22 @@ def process_clinical_nlp_diagnoses(df_diag, selected_pats):
 # -----------------------------------------------------------------------------
 # 3. Clean Structured Longitudinal Timeline Pipeline
 # -----------------------------------------------------------------------------
+def align_past_biomarkers(cgm, labs, lab_cols, lookback_days=180):
+    """Join each analyte independently; never use a future or stale result."""
+    merged = cgm.sort_values('date_dt').copy()
+    matched = pd.Series(False, index=merged.index)
+    for col in lab_cols:
+        observed = labs[['Reception_date', col]].dropna(subset=[col]).sort_values('Reception_date') if col in labs else pd.DataFrame()
+        if observed.empty:
+            merged[col] = np.nan
+            continue
+        joined = pd.merge_asof(merged[['date_dt']], observed, left_on='date_dt', right_on='Reception_date',
+                               direction='backward', tolerance=pd.Timedelta(days=lookback_days))
+        merged[col] = joined[col].to_numpy()
+        matched |= pd.Series(joined['Reception_date'].notna().to_numpy(), index=merged.index)
+    return merged, int((~matched).sum())
+
+
 def build_clean_longitudinal_timeline():
     """
     Ingests and merges raw datasets into a single clean, structured, longitudinal
@@ -319,7 +335,7 @@ def build_clean_longitudinal_timeline():
     # SEALING THE DATA LEAK: Assign Train/Val/Test splits upstream 
     # in Phase 1 so test-set data doesn't leak into cohort_medians
     # ---------------------------------------------------------
-    shuffled_pats = list(selected_pats)
+    shuffled_pats = sorted(selected_pats)
     np.random.seed(42)
     np.random.shuffle(shuffled_pats)
     n_pats = len(shuffled_pats)
@@ -545,20 +561,14 @@ def build_clean_longitudinal_timeline():
         p_labs = pivoted_labs[pivoted_labs["Patient_ID"] == pid]
         if len(p_labs) > 0:
             # Strictly backward asof-merge with 180-day biological persistence window
-            merged_p = pd.merge_asof(
-                p_cgm,
-                p_labs.drop(columns=["Patient_ID"]),
-                left_on="date_dt",
-                right_on="Reception_date",
-                direction="backward",
-                tolerance=pd.Timedelta("180D")
-            )
+            # Each biomarker has its own observation history. A later partial
+            # panel must not erase an earlier, still-valid different biomarker.
+            merged_p, pre_lab_nans = align_past_biomarkers(p_cgm, p_labs, lab_cols)
             # Prospective integrity fix:
             # We explicitly REMOVED merged_p[lab_cols].bfill() to eliminate lookahead bias.
             # When merge_asof finds no preceding blood draw (pre-first-lab rows or >180d gaps),
             # Reception_date is NaN and all lab_cols are unobserved. Checking Reception_date.isna()
             # is the exact indicator that no past laboratory test exists for these timesteps.
-            pre_lab_nans = int(merged_p["Reception_date"].isna().sum())
             early_unobserved_days_count += pre_lab_nans
         else:
             merged_p = p_cgm.copy()
@@ -624,7 +634,7 @@ def build_clean_longitudinal_timeline():
     print(f"  • Dynamic Age Range in Output:          {int(final_daily_df['age'].min())}–{int(final_daily_df['age'].max())} years (rolling per record-date)")
     print(f"  • Total Missing (NaN) Values in Output: {final_daily_df.isnull().sum().sum()}")
     print(f"  • Saved File:                           '{output_csv}'")
-    print("  >> Scope Verification: No modeling, no windowing, no train/val/test splitting performed.")
+    print("  >> Scope Verification: Patient splits assigned before imputation; no modeling or windowing performed.")
     return final_daily_df
 
 # -----------------------------------------------------------------------------

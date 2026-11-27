@@ -1,0 +1,342 @@
+{
+  "tests": 222,
+  "failures": 0,
+  "errors": 0,
+  "seconds": 62.967,
+  "displayed_scenario_paths": 3,
+  "multiple_scenarios_both_routes_verified": true,
+  "hover_values_match_actual_paths": true,
+  "calibration_unchanged_by_display": true,
+  "provenance_badges_verified": true,
+  "report": {
+    "input": "Fictional PDF with 12 lab results, HbA1c 8.1%, date 2026-10-16; no CGM upload",
+    "validation_method": "Streamlit AppTest, exact model-array comparisons and Vega-Lite schema validation",
+    "live_browser_verified": false,
+    "metrics": [
+      {
+        "label": "Latest HbA1c",
+        "value": "8.1 %",
+        "provenance": "Reported"
+      },
+      {
+        "label": "Average glucose",
+        "value": "175 mg/dL",
+        "provenance": "Simulated"
+      },
+      {
+        "label": "Time in range",
+        "value": "54.2%",
+        "provenance": "Simulated"
+      }
+    ],
+    "chart_count": 2,
+    "checkboxes": 0,
+    "preview_tabs": 0,
+    "chart_schema_validation": true,
+    "context_mode": "report_scenarios",
+    "measured_history": false,
+    "scenario_dates": [
+      "2026-10-17",
+      "2026-10-18",
+      "2026-10-19",
+      "2026-10-20",
+      "2026-10-21",
+      "2026-10-22",
+      "2026-10-23"
+    ],
+    "range_percentages": {
+      "in_range": 54.16666666666667,
+      "low": 3.125,
+      "high": 42.70833333333333
+    },
+    "selected_sampler": "conditional_gan",
+    "generated_paths": 100,
+    "displayed_example_paths": [
+      {
+        "name": "Scenario 1",
+        "path_index": 90,
+        "values": [
+          {
+            "date": "2026-10-17T00:00:00",
+            "glucose": 144.1766203223672,
+            "in_range": 61.458333333333336,
+            "below_range": 7.291666666666667,
+            "above_range": 31.249999999999996,
+            "low": 132.44686243618295,
+            "high": 214.60875581179133,
+            "series": "Scenario 1",
+            "provenance": "Simulated",
+            "path_index": 90
+          },
+          {
+            "date": "2026-10-18T00:00:00",
+            "glucose": 168.20657431682937,
+            "in_range": 77.08333333333334,
+            "below_range": 3.125,
+            "above_range": 19.791666666666657,
+            "low": 136.21085425243749,
+            "high": 214.31535313589316,
+            "series": "Scenario 1",
+            "provenance": "Simulated",
+            "path_index": 90
+          },
+          {
+            "date": "2026-10-19T00:00:00",
+            "glucose": 161.2867992363181,
+            "in_range": 67.70833333333334,
+            "below_range": 2.083333333333333,
+            "above_range": 30.208333333333325,
+            "low": 146.18367761954215,
+            "high": 217.69887130328402,
+            "series": "Scenario 1",
+            "provenance": "Simulated",
+            "path_index": 90
+          },
+          {
+            "date": "2026-10-20T00:00:00",
+            "glucose": 166.79547886812517,
+            "in_range": 54.166666666666664,
+            "below_range": 2.083333333333333,
+            "above_range": 43.75,
+            "low": 121.70134442065907,
+            "high": 220.91443006823968,
+            "series": "Scenario 1",
+            "provenance": "Simulated",
+            "path_index": 90
+          },
+          {
+            "date": "2026-10-21T00:00:00",
+            "glucose": 144.00338565377945,
+            "in_range": 63.541666666666664,
+            "below_range": 0.0,
+            "above_range": 36.458333333333336,
+            "low": 129.94374659490998,
+            "high": 216.99316720703447,
+            "series": "Scenario 1",
+            "provenance": "Simulated",
+            "path_index": 90
+          },
+          {
+            "date": "2026-10-22T00:00:00",
+            "glucose": 163.42669248709095,
+            "in_range": 47.91666666666667,
+            "below_range": 3.125,
+            "above_range": 48.95833333333333,
+            "low": 138.36911170569127,
+            "high": 217.0186507292922,
+            "series": "Scenario 1",
+            "provenance": "Simulated",
+            "path_index": 90
+          },
+          {
+            "date": "2026-10-23T00:00:00",
+            "glucose": 161.57795115789432,
+            "in_range": 57.291666666666664,
+            "below_range": 2.083333333333333,
+            "above_range": 40.625,
+            "low": 131.86251483560574,
+            "high": 216.20534960538998,
+            "series": "Scenario 1",
+            "provenance": "Simulated",
+            "path_index": 90
+          }
+        ]
+      },
+      {
+        "name": "Scenario 2",
+        "path_index": 59,
+        "values": [
+          {
+            "date": "2026-10-17T00:00:00",
+            "glucose": 186.87133118291072,
+            "in_range": 57.291666666666664,
+            "below_range": 0.0,
+            "above_range": 42.708333333333336,
+            "low": 132.44686243618295,
+            "high": 214.60875581179133,
+            "series": "Scenario 2",
+            "provenance": "Simulated",
+            "path_index": 59
+          },
+          {
+            "date": "2026-10-18T00:00:00",
+            "glucose": 152.53766979381842,
+            "in_range": 58.333333333333336,
+            "below_range": 1.0416666666666665,
+            "above_range": 40.625,
+            "low": 136.21085425243749,
+            "high": 214.31535313589316,
+            "series": "Scenario 2",
+            "provenance": "Simulated",
+            "path_index": 59
+          },
+          {
+            "date": "2026-10-19T00:00:00",
+            "glucose": 177.30388393230496,
+            "in_range": 53.125,
+            "below_range": 4.166666666666666,
+            "above_range": 42.708333333333336,
+            "low": 146.18367761954215,
+            "high": 217.69887130328402,
+            "series": "Scenario 2",
+            "provenance": "Simulated",
+            "path_index": 59
+          },
+          {
+            "date": "2026-10-20T00:00:00",
+            "glucose": 176.23740400510633,
+            "in_range": 66.66666666666666,
+            "below_range": 1.0416666666666665,
+            "above_range": 32.29166666666668,
+            "low": 121.70134442065907,
+            "high": 220.91443006823968,
+            "series": "Scenario 2",
+            "provenance": "Simulated",
+            "path_index": 59
+          },
+          {
+            "date": "2026-10-21T00:00:00",
+            "glucose": 177.9939416824227,
+            "in_range": 60.416666666666664,
+            "below_range": 0.0,
+            "above_range": 39.583333333333336,
+            "low": 129.94374659490998,
+            "high": 216.99316720703447,
+            "series": "Scenario 2",
+            "provenance": "Simulated",
+            "path_index": 59
+          },
+          {
+            "date": "2026-10-22T00:00:00",
+            "glucose": 195.09504761792581,
+            "in_range": 42.70833333333333,
+            "below_range": 0.0,
+            "above_range": 57.29166666666667,
+            "low": 138.36911170569127,
+            "high": 217.0186507292922,
+            "series": "Scenario 2",
+            "provenance": "Simulated",
+            "path_index": 59
+          },
+          {
+            "date": "2026-10-23T00:00:00",
+            "glucose": 167.29286174561443,
+            "in_range": 57.291666666666664,
+            "below_range": 0.0,
+            "above_range": 42.708333333333336,
+            "low": 131.86251483560574,
+            "high": 216.20534960538998,
+            "series": "Scenario 2",
+            "provenance": "Simulated",
+            "path_index": 59
+          }
+        ]
+      },
+      {
+        "name": "Scenario 3",
+        "path_index": 97,
+        "values": [
+          {
+            "date": "2026-10-17T00:00:00",
+            "glucose": 214.8469681671096,
+            "in_range": 63.541666666666664,
+            "below_range": 0.0,
+            "above_range": 36.458333333333336,
+            "low": 132.44686243618295,
+            "high": 214.60875581179133,
+            "series": "Scenario 3",
+            "provenance": "Simulated",
+            "path_index": 97
+          },
+          {
+            "date": "2026-10-18T00:00:00",
+            "glucose": 161.1172550600771,
+            "in_range": 39.58333333333333,
+            "below_range": 7.291666666666667,
+            "above_range": 53.12500000000001,
+            "low": 136.21085425243749,
+            "high": 214.31535313589316,
+            "series": "Scenario 3",
+            "provenance": "Simulated",
+            "path_index": 97
+          },
+          {
+            "date": "2026-10-19T00:00:00",
+            "glucose": 198.34064116775798,
+            "in_range": 19.791666666666664,
+            "below_range": 7.291666666666667,
+            "above_range": 72.91666666666667,
+            "low": 146.18367761954215,
+            "high": 217.69887130328402,
+            "series": "Scenario 3",
+            "provenance": "Simulated",
+            "path_index": 97
+          },
+          {
+            "date": "2026-10-20T00:00:00",
+            "glucose": 200.48022463385573,
+            "in_range": 57.291666666666664,
+            "below_range": 1.0416666666666665,
+            "above_range": 41.66666666666667,
+            "low": 121.70134442065907,
+            "high": 220.91443006823968,
+            "series": "Scenario 3",
+            "provenance": "Simulated",
+            "path_index": 97
+          },
+          {
+            "date": "2026-10-21T00:00:00",
+            "glucose": 198.05579304941406,
+            "in_range": 42.70833333333333,
+            "below_range": 8.333333333333332,
+            "above_range": 48.95833333333334,
+            "low": 129.94374659490998,
+            "high": 216.99316720703447,
+            "series": "Scenario 3",
+            "provenance": "Simulated",
+            "path_index": 97
+          },
+          {
+            "date": "2026-10-22T00:00:00",
+            "glucose": 207.18687448794313,
+            "in_range": 31.25,
+            "below_range": 6.25,
+            "above_range": 62.5,
+            "low": 138.36911170569127,
+            "high": 217.0186507292922,
+            "series": "Scenario 3",
+            "provenance": "Simulated",
+            "path_index": 97
+          },
+          {
+            "date": "2026-10-23T00:00:00",
+            "glucose": 155.96282125564798,
+            "in_range": 39.58333333333333,
+            "below_range": 4.166666666666666,
+            "above_range": 56.25000000000001,
+            "low": 131.86251483560574,
+            "high": 216.20534960538998,
+            "series": "Scenario 3",
+            "provenance": "Simulated",
+            "path_index": 97
+          }
+        ]
+      }
+    ],
+    "selection": "Nearest 20th/50th/80th ranks of seven-day mean glucose; complete actual samples"
+  },
+  "cgm": {
+    "route": "measured_history",
+    "generated_paths": 20,
+    "displayed_examples": 3,
+    "displayed_measured_days": 7,
+    "displayed_simulated_days": 7,
+    "chart_schema_validation": true,
+    "metric_provenance": [
+      "Reported",
+      "Measured",
+      "Measured"
+    ]
+  },
+  "validation_method": "Streamlit AppTest, numeric comparison and chart schema validation"
+}

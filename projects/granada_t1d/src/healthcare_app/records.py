@@ -7,8 +7,8 @@ import re
 # Ordered longest-first at matching time. All comparisons use the report's range.
 ALIASES = {
     "hba1c": ["hemoglobin a1c", "haemoglobin a1c", "glycated hemoglobin", "glycosylated hemoglobin", "hba1c", "hb a1c", "a1c"],
-    "glucose": ["fasting blood glucose", "fasting blood sugar", "random blood glucose", "random blood sugar", "blood glucose", "serum glucose", "fasting glucose", "glucose fasting", "glucose", "fbs", "rbs"],
-    "creatinine": ["serum creatinine", "creatinine"],
+    "glucose": ["fasting blood glucose", "fasting blood sugar", "random blood glucose", "random blood sugar", "blood glucose", "serum glucose", "plasma glucose", "urine glucose", "fasting glucose", "glucose fasting", "random glucose", "glucose random", "glucose", "fbs", "rbs"],
+    "creatinine": ["serum creatinine", "plasma creatinine", "urine creatinine", "creatinine"],
     "egfr": ["estimated glomerular filtration rate", "estimated gfr", "egfr"],
     "hemoglobin": ["haemoglobin", "hemoglobin", "hgb", "hb"],
     "wbc": ["white blood cell count", "white blood cells", "total leukocyte count", "white cell count", "wbc", "tlc"],
@@ -24,16 +24,17 @@ ALIASES = {
     "alt": ["alanine aminotransferase", "alt (sgpt)", "sgpt", "alt"],
     "ast": ["aspartate aminotransferase", "ast (sgot)", "sgot", "ast"],
     "bilirubin": ["total bilirubin", "bilirubin total", "bilirubin"],
-    "albumin": ["serum albumin", "albumin"],
+    "albumin": ["serum albumin", "plasma albumin", "urine albumin", "albumin"],
     "sodium": ["serum sodium", "sodium"],
     "potassium": ["serum potassium", "potassium"],
     "calcium": ["serum calcium", "calcium"],
-    "urea": ["blood urea nitrogen", "blood urea", "urea", "bun"],
+    "bun": ["blood urea nitrogen", "serum bun", "bun"],
+    "urea": ["blood urea", "serum urea", "urine urea", "urea"],
 }
 LABELS = {
     "hba1c": "HbA1c", "glucose": "Glucose", "egfr": "eGFR", "wbc": "White blood cells",
     "rbc": "Red blood cells", "tsh": "TSH", "hdl": "HDL cholesterol", "ldl": "LDL cholesterol",
-    "alt": "ALT", "ast": "AST", "mcv": "MCV",
+    "alt": "ALT", "ast": "AST", "mcv": "MCV", "bun": "Blood urea nitrogen (BUN)",
 }
 NUMBER = r"[-+]?\d+(?:\.\d+)?"
 UNITS = re.compile(r"^(?:H\b|L\b|HIGH\b|LOW\b|[*↑↓])?\s*([a-zA-Zµμ%][a-zA-Z0-9µμ%/^.²*\-]*|(?:x\s*)?10\s*[\^*]\s*\d+\s*/\s*[a-zA-Zµμ]+|/\s*[a-zA-Zµμ]+)", re.I)
@@ -48,8 +49,17 @@ EXPECTED_UNITS = {
     "hdl": {"mg/dl", "mmol/l"}, "ldl": {"mg/dl", "mmol/l"}, "triglycerides": {"mg/dl", "mmol/l"},
     "alt": {"u/l", "iu/l"}, "ast": {"u/l", "iu/l"}, "bilirubin": {"mg/dl", "umol/l"},
     "albumin": {"g/dl", "g/l"}, "sodium": {"mmol/l", "meq/l"}, "potassium": {"mmol/l", "meq/l"},
-    "calcium": {"mg/dl", "mmol/l"}, "urea": {"mg/dl", "mmol/l"},
+    "calcium": {"mg/dl", "mmol/l"}, "urea": {"mg/dl", "mmol/l"}, "bun": {"mg/dl", "mmol/l"},
 }
+# Canonical output strings are code-owned. Raw report units remain available
+# locally but must never be copied into an external provider payload.
+CANONICAL_UNITS = {unit: unit for units in EXPECTED_UNITS.values() for unit in units}
+CANONICAL_UNITS.update({"mg/dl": "mg/dL", "mmol/l": "mmol/L", "umol/l": "umol/L",
+                        "g/dl": "g/dL", "g/l": "g/L", "fl": "fL", "u/l": "U/L",
+                        "iu/l": "IU/L", "meq/l": "mEq/L", "miu/l": "mIU/L",
+                        "uiu/ml": "uIU/mL", "mu/l": "mU/L"})
+SPECIMENS = {"unspecified", "blood", "serum", "plasma", "urine", "unsupported"}
+MEASUREMENT_CONTEXTS = {"unspecified", "fasting", "random"}
 
 
 @dataclass
@@ -70,6 +80,9 @@ class Finding:
     quote: str
     status: str
     issues: list[str]
+    source_label: str = ""
+    specimen: str = "unspecified"
+    measurement_context: str = "unspecified"
 
     def to_dict(self):
         return asdict(self)
@@ -77,6 +90,22 @@ class Finding:
 
 def normalize_unit(unit):
     return re.sub(r"\s+", "", unit.lower().replace("μ", "u").replace("µ", "u"))
+
+
+def canonical_unit(test, unit):
+    """Return an allowlisted unit, or None; this does not convert measurements."""
+    if not isinstance(test, str) or not isinstance(unit, str):
+        return None
+    normalized = normalize_unit(unit)
+    return CANONICAL_UNITS[normalized] if normalized in EXPECTED_UNITS.get(test, ()) else None
+
+
+def laboratory_context(alias, specimen):
+    explicit = re.search(r"\b(blood|serum|plasma|urine)\b", alias)
+    if explicit:
+        specimen = explicit.group(1)
+    context = "fasting" if "fasting" in alias or alias == "fbs" else "random" if "random" in alias or alias == "rbs" else "unspecified"
+    return specimen, context
 
 
 def parse_date(text):
@@ -123,9 +152,15 @@ def extract_findings(documents):
     aliases = sorted(((alias, key) for key, values in ALIASES.items() for alias in values), key=lambda p: -len(p[0]))
     for document in documents:
         current_date = None
+        current_specimen = "unspecified"
         for page in document["pages"]:
             for line_number, original in enumerate(page["text"].splitlines(), 1):
                 line = re.sub(r"\s+", " ", original).strip().strip("| ")
+                specimen_match = re.match(r"^(?:specimen|sample type)\s*[:=]\s*(.+)$", line, re.I)
+                if specimen_match:
+                    reported_specimen = specimen_match.group(1).lower().strip()
+                    current_specimen = reported_specimen if reported_specimen in SPECIMENS - {"unspecified", "unsupported"} else "unsupported"
+                    continue
                 date_match = re.match(r"(?:report date|collection date|sample date|collected(?: on)?|date)\s*[:=]\s*(.+)", line, re.I)
                 if date_match:
                     current_date = parse_date(date_match.group(1))
@@ -162,6 +197,9 @@ def extract_findings(documents):
                         else:
                             low = float(val)
                     issues = []
+                    specimen, context = laboratory_context(alias, current_specimen)
+                    if specimen == "unsupported":
+                        issues.append("Specimen is not supported: verify the sample type before comparing results.")
                     invalid_reference = any(v is not None and not math.isfinite(v) for v in (low, high))
                     if invalid_reference:
                         low = high = None
@@ -193,7 +231,7 @@ def extract_findings(documents):
                         status = "Uncertain"
                     if value < 0 or (low is not None and high is not None and low > high):
                         status = "Needs review"
-                    findings.append(Finding(f"F{len(findings) + 1}", key, LABELS.get(key, key.capitalize()), value, unit, comparator or "", low, high, operator, current_date, document["label"], int(page["page"]), line_number, line, status, issues).to_dict())
+                    findings.append(Finding(f"F{len(findings) + 1}", key, LABELS.get(key, key.capitalize()), value, unit, comparator or "", low, high, operator, current_date, document["label"], int(page["page"]), line_number, line, status, issues, line[:len(alias)], specimen, context).to_dict())
                     break
     if not findings:
         warnings.append("No supported numeric lab results were recognized. Narrative/imaging reports need clinician interpretation; this parser does not diagnose their content.")

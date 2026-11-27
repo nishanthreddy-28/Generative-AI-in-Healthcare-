@@ -1,0 +1,204 @@
+{
+  "test_patients": 39,
+  "patient_groups_disjoint": true,
+  "training_only_scaler_matches": true,
+  "central_mae_unchanged": {
+    "glucose_mean": 23.966229244331533,
+    "tir_70_180": 15.577700827133517,
+    "tbr_below_70": 3.6525035089469813,
+    "glucose_cv": 6.565087713454179
+  },
+  "marginal_coverage_unchanged": {
+    "glucose_mean": 0.7743589743589744,
+    "tir_70_180": 0.7739316239316237,
+    "tbr_below_70": 0.7722222222222223,
+    "glucose_cv": 0.7914529914529916
+  },
+  "sampled_day_states_per_generator": 234000,
+  "old_gaussian_moment_violations": 29001,
+  "constrained_default_moment_violations": 0,
+  "constrained_gan_moment_violations": 0,
+  "default_projected_day_states": 232309,
+  "original_artifacts_hash_verified": 22,
+  "selected_sampler": "gaussian_residual",
+  "generator_evaluation": {
+    "validation": {
+      "gaussian_residual": {
+        "energy_score": 9.65544476598854,
+        "sample_glucose_std": 28.738436156300022,
+        "sampling": {
+          "version": "bounded_96_reading_distribution_v1",
+          "path_days": 534720,
+          "readings_per_day": 96,
+          "constructed_days": 534720,
+          "rejected_days": 0,
+          "range_quantized_days": 528895,
+          "mean_projected_days": 10978,
+          "cv_projected_days": 65958,
+          "projected_days": 529681,
+          "mean_absolute_change": [
+            0.22119218517614578,
+            0.2636724567094897,
+            0.20686174644857397,
+            1.0170293480382893
+          ],
+          "maximum_absolute_change": [
+            71.25000000000004,
+            0.69355951983745,
+            0.6926706656541111,
+            62.828645054908144
+          ],
+          "status": "Constrained research sensitivity; not validated physiology or calibrated probability paths",
+          "cv_convention": "Sample standard deviation (ddof=1) of 96 constructed readings"
+        },
+        "central_invalid_days": 1
+      },
+      "conditional_gan": {
+        "energy_score": 11.923090529821915,
+        "sample_glucose_std": 5.480397614070832,
+        "sampling": {
+          "version": "bounded_96_reading_distribution_v1",
+          "path_days": 534720,
+          "readings_per_day": 96,
+          "constructed_days": 534720,
+          "rejected_days": 0,
+          "range_quantized_days": 532652,
+          "mean_projected_days": 391,
+          "cv_projected_days": 9198,
+          "projected_days": 532652,
+          "mean_absolute_change": [
+            0.003312919724082034,
+            0.26780085145612886,
+            0.23535700271460286,
+            0.09164678479777884
+          ],
+          "maximum_absolute_change": [
+            17.392911875913327,
+            0.6933276338007914,
+            0.6933205053440901,
+            32.06441625870196
+          ],
+          "status": "Constrained research sensitivity; not validated physiology or calibrated probability paths",
+          "cv_convention": "Sample standard deviation (ddof=1) of 96 constructed readings"
+        },
+        "central_invalid_days": 1
+      }
+    },
+    "test": {
+      "gaussian_residual": {
+        "energy_score": 9.602600254424145,
+        "sample_glucose_std": 28.58510813292749,
+        "sampling": {
+          "version": "bounded_96_reading_distribution_v1",
+          "path_days": 37440,
+          "readings_per_day": 96,
+          "constructed_days": 37440,
+          "rejected_days": 0,
+          "range_quantized_days": 37101,
+          "mean_projected_days": 753,
+          "cv_projected_days": 4846,
+          "projected_days": 37142,
+          "mean_absolute_change": [
+            0.2264493592716293,
+            0.26344426938859056,
+            0.19561441311583505,
+            1.0444412779922234
+          ],
+          "maximum_absolute_change": [
+            42.48317508885209,
+            0.692687006672358,
+            0.6868958831388632,
+            61.85913907459543
+          ],
+          "status": "Constrained research sensitivity; not validated physiology or calibrated probability paths",
+          "cv_convention": "Sample standard deviation (ddof=1) of 96 constructed readings"
+        },
+        "central_invalid_days": 0
+      },
+      "conditional_gan": {
+        "energy_score": 11.92452278231294,
+        "sample_glucose_std": 5.514698661748928,
+        "sampling": {
+          "version": "bounded_96_reading_distribution_v1",
+          "path_days": 37440,
+          "readings_per_day": 96,
+          "constructed_days": 37440,
+          "rejected_days": 0,
+          "range_quantized_days": 37439,
+          "mean_projected_days": 9,
+          "cv_projected_days": 723,
+          "projected_days": 37439,
+          "mean_absolute_change": [
+            0.0009875818448933757,
+            0.26822234465993955,
+            0.22838545036292188,
+            0.09813594886651197
+          ],
+          "maximum_absolute_change": [
+            13.448910434997401,
+            0.6898977571659515,
+            0.6921360855212262,
+            32.95357964408818
+          ],
+          "status": "Constrained research sensitivity; not validated physiology or calibrated probability paths",
+          "cv_convention": "Sample standard deviation (ddof=1) of 96 constructed readings"
+        },
+        "central_invalid_days": 0
+      }
+    },
+    "history": [
+      {
+        "epoch": 1,
+        "validation_energy_score": 11.985731738377025
+      },
+      {
+        "epoch": 2,
+        "validation_energy_score": 12.399572287090292
+      },
+      {
+        "epoch": 3,
+        "validation_energy_score": 13.580413551495994
+      },
+      {
+        "epoch": 4,
+        "validation_energy_score": 14.668989761781484
+      },
+      {
+        "epoch": 5,
+        "validation_energy_score": 14.189318328924234
+      },
+      {
+        "epoch": 6,
+        "validation_energy_score": 13.638414053083826
+      },
+      {
+        "epoch": 7,
+        "validation_energy_score": 12.965522448577397
+      },
+      {
+        "epoch": 8,
+        "validation_energy_score": 12.213939488876305
+      },
+      {
+        "epoch": 9,
+        "validation_energy_score": 11.923090529821915
+      },
+      {
+        "epoch": 10,
+        "validation_energy_score": 12.027146188562115
+      },
+      {
+        "epoch": 11,
+        "validation_energy_score": 12.229230808415489
+      },
+      {
+        "epoch": 12,
+        "validation_energy_score": 12.396979678178045
+      }
+    ],
+    "selection": "Patient-averaged multivariate energy score on validation; test never used for selection",
+    "paths_per_condition": 16,
+    "seed": 42
+  },
+  "limitation": "Bounded mathematical feasibility and internal held-out metrics are not physiological or external clinical validation."
+}

@@ -1,18 +1,22 @@
-# Phase 5 · ClearCare application
+# Phase 5: Integrated application
 
-The application brings report review and experimental glucose simulation into one local Streamlit interface.
+The current ClinicaGen chat, retained advanced workspaces, CLI and model-training
+entry points live here. Shared backend modules are in `../src/healthcare_app`.
 
-- `app.py` implements the interface; launch it with the root `app.py`.
-- `end_to_end_pipeline.py` provides report and simulation CLI commands.
-- `train_corrected_release.py` prepares fresh CGM aggregates and trains the separate corrected release, including baseline selection and calibration.
+| Item | Purpose |
+|---|---|
+| `app.py` | Current upload/chat interface with multiple seven-day scenarios |
+| `legacy_workspaces.py` | Retained earlier report and research interfaces |
+| `end_to_end_pipeline.py` | Report and research command-line workflows |
+| `train_corrected_release.py` | CGM preparation, training, baselines and calibration |
+| `train_clinicagen_generator.py` | Separate CGM-conditioned GAN comparison |
+| `train_report_scenarios.py` | HbA1c-conditioned seven-day report generator |
+| `models/cgm/clinicagen_001` | Current CGM release |
+| `models/cgm/release_001` | Base release used by tests and generator training |
+| `models/report/report_001` | Current report-conditioned GAN release |
 
-Shared backend code is in `../src/healthcare_app`. The private corrected release lives at `models/cgm/release_001/` in a complete authorized local installation. Those assets are excluded from Git.
-
-From the Granada project root:
-
-```bash
-python -m streamlit run app.py
-python end_to_end_pipeline.py --help
-```
-
-See [setup](../README.md#setup), [model results](../docs/models/CGM_MODEL_CARD.md), and [data access](../DATA_ACCESS.md). Training requires a new empty output directory; it is separate from running the application.
+Run from the project root with `python -m streamlit run app.py`.
+See [implementation](../docs/CLINICAGEN_IMPLEMENTATION.md),
+[report scenarios](../docs/REPORT_SCENARIOS.md),
+[CGM model card](../docs/CGM_MODEL_CARD.md) and
+[run instructions](../docs/RUN_AND_DEPLOY.md).

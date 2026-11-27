@@ -152,7 +152,7 @@ class FakeClient:
 
 
 def test_llm_explicit_key_consent_and_data_minimization():
-    result = build_analysis([document("Patient: Private Name\nReport date: 2026-10-01\nGlucose 146 mg/dL 70-99")])
+    result = build_analysis([document("Patient: Private Name\nReport date: 2026-10-01\nGlucose 146 mg/dL 70-99")], user_reviewed=True)
     client = FakeClient({"items": [{"finding_id": "F1", "evidence_id": "NLM-GLUCOSE"}]})
     with pytest.raises(LLMError):
         select_explanations(result, "test-key", False, client)

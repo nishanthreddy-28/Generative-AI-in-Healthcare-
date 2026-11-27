@@ -1,0 +1,76 @@
+{
+  "selected_sampler": "conditional_gan",
+  "train_patients": 161,
+  "train_episodes": 366,
+  "validation_patients": 44,
+  "calibration_patients": 30,
+  "test_patients": 35,
+  "serving_day_states_checked": 24500,
+  "invalid_day_states": 0,
+  "patient_splits_unchanged": true,
+  "source_hashes_unchanged": true,
+  "conflicting_lab_rows_excluded": 14,
+  "serving_central_mae": {
+    "glucose_mean": 22.320503377205455,
+    "tir_70_180": 15.500204763082882,
+    "tbr_below_70": 4.439232558177575,
+    "glucose_cv": 7.283313795902405
+  },
+  "serving_test_marginal_coverage": {
+    "glucose_mean": 0.8489795918367349,
+    "tir_70_180": 0.8530612244897963,
+    "tbr_below_70": 0.8653061224489798,
+    "glucose_cv": 0.8204081632653063
+  },
+  "serving_mean_clipped_interval_width": {
+    "glucose_mean": 83.00520942798524,
+    "tir_70_180": 54.43635373245779,
+    "tbr_below_70": 10.52721088435374,
+    "glucose_cv": 24.562917400971735
+  },
+  "validation": {
+    "conditional_gan": {
+      "energy_score": 3.4743888227686295,
+      "central_mae": {
+        "glucose_mean": 23.724706734877703,
+        "tir_70_180": 15.288876828233953,
+        "tbr_below_70": 5.177153643655024,
+        "glucose_cv": 7.624616928809542
+      },
+      "patients": 44
+    },
+    "matched_residual": {
+      "energy_score": 3.475742977111921,
+      "central_mae": {
+        "glucose_mean": 23.63873168761023,
+        "tir_70_180": 15.349159190258804,
+        "tbr_below_70": 5.087610122392042,
+        "glucose_cv": 7.746480684466376
+      },
+      "patients": 44
+    }
+  },
+  "test_distribution_scores": {
+    "conditional_gan": {
+      "energy_score": 3.152962807443796,
+      "central_mae": {
+        "glucose_mean": 22.29580692006077,
+        "tir_70_180": 15.370427616933402,
+        "tbr_below_70": 4.415715368546962,
+        "glucose_cv": 7.187403423136
+      },
+      "patients": 35
+    },
+    "matched_residual": {
+      "energy_score": 3.1152700591835174,
+      "central_mae": {
+        "glucose_mean": 22.8402961528084,
+        "tir_70_180": 15.682077092292499,
+        "tbr_below_70": 4.346606696460005,
+        "glucose_cv": 7.1672736857778006
+      },
+      "patients": 35
+    }
+  },
+  "note": "GAN narrowly selected on validation. Baseline had a better held-out test energy score; no superiority claim."
+}

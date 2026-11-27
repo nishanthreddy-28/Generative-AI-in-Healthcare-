@@ -59,20 +59,20 @@ def pipeline():
     return ResearchPipeline()
 
 
-def test_real_model_pipeline_aligned_reproducible(pipeline):
-    a = pipeline.run_inference_for_patient("LIB193266", 10)
-    b = pipeline.run_inference_for_patient("LIB193266", 10)
+def test_real_model_pipeline_aligned_reproducible(pipeline, cohort_patient_id, cohort_upload_frame):
+    a = pipeline.run_inference_for_patient(cohort_patient_id, 10)
+    b = pipeline.run_inference_for_patient(cohort_patient_id, 10)
     assert np.isfinite(a["latent_z"]).all() and a["latent_z"].shape == (16,)
     assert (pd.Timestamp(a["window_dates"][1]) - pd.Timestamp(a["window_dates"][0])).days == 29
-    assert a["pat_profile"]["age"] != 45
+    assert a["pat_profile"]["age"] == cohort_upload_frame.age.iloc[0]
     assert a["trajectory_simulation"]["p50"].shape == (60, 6)
     np.testing.assert_array_equal(a["trajectory_simulation"]["simulations"], b["trajectory_simulation"]["simulations"])
     assert a["retrieved_guidelines"] and "EXPERIMENTAL" in a["doctor_note"]
     assert "clinical confidence" in a["trajectory_simulation"]["band_type"]
 
 
-def test_missing_patient_and_invalid_counts_fail(pipeline):
+def test_missing_patient_and_invalid_counts_fail(pipeline, cohort_patient_id):
     with pytest.raises(ValueError):
         pipeline.run_inference_for_patient("NOT-A-PATIENT", 10)
     with pytest.raises(ValueError):
-        pipeline.run_inference_for_patient("LIB193266", 0)
+        pipeline.run_inference_for_patient(cohort_patient_id, 0)

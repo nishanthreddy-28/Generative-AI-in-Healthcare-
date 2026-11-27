@@ -20,13 +20,18 @@ def source_module(name, relative):
     return module
 
 
-def trusted_checkpoint(path):
-    import torch
+def trusted_artifact(path):
     path = Path(path).resolve()
     manifest = json.loads((Path(__file__).with_name("artifact_manifest.json")).read_text())
     relative = path.relative_to(ROOT).as_posix()
     if relative not in manifest or hashlib.sha256(path.read_bytes()).hexdigest() != manifest[relative]:
         raise ValueError("Model artifact hash is unknown or changed. Validate it before enabling research inference.")
+    return path
+
+
+def trusted_checkpoint(path):
+    import torch
+    path = trusted_artifact(path)
     with torch.serialization.safe_globals([np._core.multiarray.scalar, np.dtype, np.dtypes.StrDType]):
         return torch.load(path, map_location="cpu", weights_only=True)
 
@@ -90,7 +95,7 @@ class ResearchPipeline:
             self.df = pd.read_csv(ROOT / "Phase_1_Data_Preparation/cleaned_daily_multimodal_dataset.csv")
             self.df["date_dt"] = pd.to_datetime(self.df["date"])
             self.meta_df = pd.read_csv(ROOT / "Phase_1_Data_Preparation/cleaned_cohort_metadata.csv")
-        self.scaler = json.loads((ROOT / "Phase_2_Latent_VAE/scaler_parameters.json").read_text())
+        self.scaler = json.loads(trusted_artifact(ROOT / "Phase_2_Latent_VAE/scaler_parameters.json").read_text())
         self.input_cols = self.scaler["input_cols"]
         self.feat_mean = np.asarray(self.scaler["feat_mean"], dtype=np.float32)
         self.feat_std = np.asarray(self.scaler["feat_std"], dtype=np.float32)

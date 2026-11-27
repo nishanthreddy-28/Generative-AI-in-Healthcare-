@@ -420,6 +420,7 @@ def train_trajectory_forecaster(dataset_bundle, num_epochs=20, hidden_dim=64, ch
 
     elapsed = time.time() - start_time
     print(f"\n  >> Training Complete in {elapsed:.2f}s | Best Val MSE: {best_val_loss:.4f}")
+    model.load_state_dict(torch.load(checkpoint_path, map_location=device, weights_only=True)['model_state_dict'])
     return model, checkpoint_path
 
 # -----------------------------------------------------------------------------

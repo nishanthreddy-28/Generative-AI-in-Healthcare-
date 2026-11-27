@@ -1,0 +1,19 @@
+MAYA RAO - SYNTHETIC CGM DEMO
+All readings are generated for a fictional patient.
+Period: 20 October to 18 November 2026 (30 consecutive days).
+Nominal sample interval: 15 minutes, with six short sensor gaps.
+Dates match the existing fictional report dated 18 November 2026.
+The report's HbA1c remains a separate invented lab result.
+
+Readings: 2,855 of 2,880 scheduled samples
+Coverage: 99.13%
+Mean glucose: 157.9 mg/dL
+Coefficient of variation: 22.8%
+Time 70-180 mg/dL: 76.5%
+Time below 70 mg/dL: 0.2%
+Time above 180 mg/dL: 23.3%
+
+Upload Maya_Rao_Synthetic_CGM_30_Days.csv in a chat to demonstrate the CGM route.
+The CSV contains only timestamp and glucose_mg_dl, as required by the app.
+All 30 days pass the app's coverage check. The saved forecasting release also runs successfully.
+Use the file as synthetic demonstration data and describe the resulting forecast accordingly.

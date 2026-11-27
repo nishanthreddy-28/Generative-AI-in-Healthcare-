@@ -7,4 +7,4 @@ scikit-learn==1.8.0
 pypdf==6.16.2
 Pillow==12.1.1
 
-# Optional explicit paid LLM calls use openai from requirements.txt.
+# Optional explicit LLM calls use openai from requirements/research.txt.

@@ -1,0 +1,21 @@
+FICTIONAL PATIENT RECORD - SOFTWARE DEMO ONLY
+Patient: Maya Rao (fictional)
+Report date: 2026-11-18
+Diagnosis: Type 1 diabetes
+
+Laboratory results
+Test / Result / Unit / Fictional printed reference range
+HbA1c 7.4 % 4.0-5.6
+Fasting glucose 148 mg/dL 70-99
+Creatinine 0.88 mg/dL 0.60-1.10
+eGFR 101 mL/min/1.73m2 >90
+Total cholesterol 178 mg/dL 0-199
+LDL cholesterol 103 mg/dL 0-99
+HDL cholesterol 54 mg/dL 40-100
+Triglycerides 108 mg/dL 0-149
+Hemoglobin 13.7 g/dL 12.0-16.0
+TSH 2.2 mIU/L 0.4-4.0
+ALT 23 U/L 7-56
+Potassium 4.2 mmol/L 3.5-5.1
+
+All values and patient details are invented for the ClinicaGen demo.

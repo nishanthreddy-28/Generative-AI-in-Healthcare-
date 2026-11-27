@@ -64,9 +64,12 @@ class CorrectedSimulator:
         import json
         from pathlib import Path
         root = Path(__file__).resolve().parents[2]
-        self.directory = Path(directory or root / "Phase_5_Application/models/cgm/release_001")
+        default = root / 'Phase_5_Application/models/cgm/clinicagen_001'
+        self.directory = Path(directory) if directory else (default if default.exists() else root / 'Phase_5_Application/models/cgm/release_001')
         manifest = json.loads((self.directory / "manifest.json").read_text())
         required = {"release.json", "pattern_vae.pt", "pattern_forecaster.pt", "calibration.npz"}
+        if 'conditional_generator.pt' in manifest:
+            required.add('conditional_generator.pt')
         if set(manifest) != required:
             raise ValueError("The corrected release manifest is incomplete.")
         for name in required:
@@ -80,12 +83,25 @@ class CorrectedSimulator:
         if not np.isfinite(self.mean).all() or not np.isfinite(self.std).all() or (self.std <= 0).any():
             raise ValueError("Invalid corrected training scaler.")
         self.vae, self.forecaster = PatternVAE(), PatternForecaster()
+        torch.set_num_threads(2)
         self.vae.load_state_dict(torch.load(self.directory / "pattern_vae.pt", weights_only=True, map_location="cpu"))
         self.forecaster.load_state_dict(torch.load(self.directory / "pattern_forecaster.pt", weights_only=True, map_location="cpu"))
         self.vae.eval(); self.forecaster.eval()
+        self.generator = None
+        if 'conditional_generator.pt' in required:
+            from .cgm_generator import ResidualTrajectoryGenerator
+            checkpoint = torch.load(self.directory / 'conditional_generator.pt', weights_only=True, map_location='cpu')
+            self.generator = ResidualTrajectoryGenerator()
+            self.generator.load_state_dict(checkpoint['state_dict'])
+            self.generator.eval()
+            self.generator_parameters = {key: checkpoint[key].numpy() for key in ('z_mean', 'z_std', 'offset', 'scale')}
+            if any(not np.isfinite(value).all() for value in self.generator_parameters.values()) or (self.generator_parameters['z_std'] <= 0).any() or (self.generator_parameters['scale'] <= 0).any():
+                raise ValueError('Invalid conditional generator normalization.')
+        if self.metadata.get('selected_sampler', 'gaussian_residual') not in {'gaussian_residual', 'conditional_gan'} or self.metadata.get('selected_sampler') == 'conditional_gan' and self.generator is None:
+            raise ValueError('Unsupported or missing selected sensitivity sampler.')
         with np.load(self.directory / "calibration.npz", allow_pickle=False) as arrays:
             self.radius, self.factor, self.diagonal = [arrays[k].copy() for k in ("radius", "factor", "diagonal")]
-        if self.radius.shape != (60, 4) or self.factor.shape[0] != 240 or self.diagonal.shape != (240,) or not all(np.isfinite(a).all() for a in (self.radius, self.factor, self.diagonal)):
+        if self.radius.shape != (60, 4) or self.factor.ndim != 2 or self.factor.shape[0] != 240 or self.diagonal.shape != (240,) or not all(np.isfinite(a).all() for a in (self.radius, self.factor, self.diagonal)) or (self.radius < 0).any() or (self.diagonal < 0).any():
             raise ValueError("Invalid calibration artifact.")
         self.fingerprint = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
 
@@ -110,10 +126,27 @@ class CorrectedSimulator:
             else:
                 point = baseline(x[None], self.metadata["selected_model"])[0]
         point = constrain_core(point)
+        from .cgm_feasibility import central_validity, project_sensitivity
+        # Do not silently move the central prediction: its saved calibration
+        # belongs to that prediction. Reject an incompatible central state.
+        validity = central_validity(point)
+        if not validity['valid'].all():
+            raise ValueError('Central forecast fails glucose moment checks; simulation withheld.')
         rng = np.random.default_rng(seed)
         correlated = rng.normal(size=(n_paths, self.factor.shape[1])) @ self.factor.T
         independent = rng.normal(size=(n_paths, 240)) * self.diagonal
         core_paths = constrain_core(point[None] + (correlated + independent).reshape(n_paths, 60, 4))
+        core_paths, sampling = project_sensitivity(core_paths)
+        gan_paths, gan_sampling = None, None
+        if self.generator is not None:
+            from .cgm_generator import sample_generator
+            parameters = self.generator_parameters
+            condition = torch.cat([(z - torch.tensor(parameters['z_mean'])) / torch.tensor(parameters['z_std']), tensor[:, -1]], dim=1)
+            residuals = sample_generator(self.generator, condition, parameters['offset'], parameters['scale'], n_paths, seed)[0] * self.std
+            gan_paths, gan_sampling = project_sensitivity(constrain_core(point[None] + residuals))
+            if self.metadata.get('selected_sampler') == 'conditional_gan':
+                core_paths, sampling = gan_paths, gan_sampling
+        sampling['sampler'] = self.metadata.get('selected_sampler', 'gaussian_residual')
         paths = expanded_metrics(core_paths)
         columns = CORE + ["tar_above_180", "gmi_estimated_a1c"]
         interval_low, interval_high = point - self.radius, point + self.radius
@@ -133,6 +166,7 @@ class CorrectedSimulator:
         note += f"Selected algorithm from validation comparison: {self.metadata['selected_model']}.\n"
         note += f"Simulated next-60-day central mean glucose: {point[:, 0].mean():.2f} mg/dL. This is simulated, not measured.\n"
         note += "Intervals are marginal research calibration estimates under patient-exchangeability assumptions. They are not individual clinical probabilities, simultaneous trajectory guarantees or external validation. Medication, diet, illness and treatment changes are not modeled. GMI is derived, not measured HbA1c.\n"
+        note += f"Sensitivity paths use {sampling['version']}; {sampling['projected_days']} of {sampling['path_days']} proposed day states were adjusted. Each has a bounded 96-reading mathematical witness, not validated physiological timing. Marginal intervals and the central prediction were not projected.\n"
         note += "\n".join(f"[{e['id']}] {e['content']} Source: {e['url']}" for e in evidence)
         return {"window_dates": (window.date.iloc[0], window.date.iloc[-1]), "selected_model": self.metadata["selected_model"],
                 "observed_window": pd.DataFrame(x, columns=CORE, index=pd.to_datetime(window.date).to_numpy()),
@@ -143,4 +177,7 @@ class CorrectedSimulator:
                 "core_interval_high": pd.DataFrame(interval_high, columns=CORE, index=dates),
                 "simulations": paths, "columns": columns, "latent_z": z.numpy()[0], "note": note,
                 "metadata": self.metadata, "artifact_fingerprint": self.fingerprint, "seed": seed, "evidence": evidence,
+                "sampling_diagnostics": sampling, "central_validity": {k: v.tolist() for k, v in validity.items()},
+                'conditional_gan_simulations': expanded_metrics(gan_paths) if gan_paths is not None else None,
+                'conditional_gan_diagnostics': gan_sampling,
                 "observed_mean_glucose": float(x[:, 0].mean())}

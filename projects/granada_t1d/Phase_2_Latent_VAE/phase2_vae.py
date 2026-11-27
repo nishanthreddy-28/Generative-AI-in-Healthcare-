@@ -111,6 +111,8 @@ def prepare_model_inputs():
 
     print(f"  • Loading cleaned timeline from '{csv_path}'...")
     df = pd.read_csv(csv_path)
+    if 'split' not in df.columns:
+        raise ValueError('The legacy daily CSV has no split assignments. Build a new versioned Phase 1 dataset before retraining; saved inference artifacts remain usable. Do not infer new splits for old imputed data.')
     df["date_dt"] = pd.to_datetime(df["date"])
 
     # ------------------------------------------------------------------

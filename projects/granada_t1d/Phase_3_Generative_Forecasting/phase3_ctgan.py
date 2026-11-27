@@ -1,32 +1,3 @@
-"""
-================================================================================
-PHASE 3: CONDITIONAL TABULAR GAN (CTGAN) FOR 30-DAY CLINICAL STATE SIMULATION
-================================================================================
-BTP Architectural Role:
-  â€¢ Consumes Phase 2 Latent Health Vectors (z in R^16) and Static Profiles (R^9).
-  â€¢ Simulates the NEXT 30-DAY TABULAR CLINICAL HEALTH STATE:
-      1. glucose_mean: 30-day mean glucose (mg/dL)
-      2. glucose_std: 30-day glycemic standard deviation (mg/dL)
-      3. glucose_cv: 30-day glycemic coefficient of variation (%)
-      4. tir_70_180: 30-day Time in Range (%)
-      5. tbr_below_70: 30-day Time Below Range / Hypoglycemia (%)
-      6. tbr_severe_54: 30-day Severe Hypoglycemia (%)
-      7. tar_above_180: 30-day Time Above Range / Hyperglycemia (%)
-      8. tar_severe_250: 30-day Severe Hyperglycemia (%)
-      9. nocturnal_mean: 30-day nocturnal glucose (00:00 - 06:00, mg/dL)
-     10. nocturnal_hypo_count: 30-day nocturnal hypoglycemic events
-     11. gmi_estimated_a1c: 30-day Glucose Management Indicator / HbA1c (%)
-     12. lab_hba1c: projected laboratory HbA1c (%)
-  â€¢ CTGAN Architecture:
-      - Generator: Residual MLP mapping [Condition (z + static), Noise] -> Next 30-Day State
-      - Critic / Discriminator: WGAN-GP conditioning on [Tabular State, Condition]
-  â€¢ Produces:
-      - best_ctgan_generator.pt
-      - ctgan_evaluation_report.json
-      - ctgan_tabular_fidelity_comparison.png
-================================================================================
-"""
-
 import os
 import sys
 import json
@@ -42,9 +13,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-# -----------------------------------------------------------------------------
-# 1. Device Hierarchy & Reproducibility
-# -----------------------------------------------------------------------------
 def get_device():
     """CUDA -> MPS -> CPU hierarchy."""
     if torch.cuda.is_available():
@@ -63,9 +31,6 @@ def set_seed(seed=42):
     if torch.backends.mps.is_available():
         torch.mps.manual_seed(seed)
 
-# -----------------------------------------------------------------------------
-# 2. Path Resolution Utility
-# -----------------------------------------------------------------------------
 def locate_file(filename, search_dirs=None):
     """Find model inputs relative to the project, independent of working directory."""
     phase_dir = os.path.dirname(os.path.abspath(__file__))
@@ -84,9 +49,6 @@ def locate_file(filename, search_dirs=None):
     raise FileNotFoundError(f"Could not locate project artifact: {filename}")
 
 
-# -----------------------------------------------------------------------------
-# 3. Tabular Dataset Extraction: Next 30-Day Clinical Target State
-# -----------------------------------------------------------------------------
 TARGET_TABULAR_COLS = [
     "glucose_mean",
     "glucose_std",
@@ -140,24 +102,21 @@ def prepare_ctgan_dataset(latent_vectors_path=None, cleaned_csv_path=None, horiz
     train_pats = set(latents["train_pats"])
     train_df = df[df["Patient_ID"].isin(train_pats)]
 
-    # Compute static normalization
     static_mean = train_df[STATIC_COLS].mean().values.astype(np.float32)
     static_std = train_df[STATIC_COLS].std().values.astype(np.float32)
     static_std[static_std < 1e-6] = 1.0
 
-    # Compute target normalization
     target_mean = train_df[TARGET_TABULAR_COLS].mean().values.astype(np.float32)
     target_std = train_df[TARGET_TABULAR_COLS].std().values.astype(np.float32)
     target_std[target_std < 1e-6] = 1.0
 
-    # Fast indexed cache of patient timelines
     print("  â€¢ Indexing patient longitudinal records...")
     patient_records = {}
     for pid, grp in df.groupby("Patient_ID"):
         grp = grp.sort_values("date_dt").reset_index(drop=True)
         dmap = {d: i for i, d in enumerate(grp["date"].values)}
         raw_targets = grp[TARGET_TABULAR_COLS].values.astype(np.float32)
-        norm_stat = (grp[STATIC_COLS].iloc[0].values.astype(np.float32) - static_mean) / static_std
+        norm_stat = (grp[STATIC_COLS].values.astype(np.float32) - static_mean) / static_std
         dates = grp["date_dt"].values
         patient_records[pid] = (dmap, raw_targets, norm_stat, dates)
 
@@ -179,21 +138,18 @@ def prepare_ctgan_dataset(latent_vectors_path=None, cleaned_csv_path=None, horiz
                 continue
 
             end_idx = dmap[end_date]
-            # Check 30 consecutive calendar days ahead
             if end_idx + horizon_days < len(raw_targets):
                 f_dates = dates[end_idx : end_idx + horizon_days + 1]
                 diffs = (f_dates[1:] - f_dates[:-1]) / np.timedelta64(1, "D")
                 if np.all(diffs == 1.0):
-                    # Future 30-day tabular state: average daily values
                     f_window = raw_targets[end_idx + 1 : end_idx + horizon_days + 1]
                     f_summary = np.mean(f_window, axis=0)
 
-                    # For count columns (nocturnal_hypo_count), use the 30-day sum
                     hypo_idx = TARGET_TABULAR_COLS.index("nocturnal_hypo_count")
                     f_summary[hypo_idx] = np.sum(f_window[:, hypo_idx])
 
                     z_vec = z_tensor[idx].numpy()
-                    cond_vec = np.concatenate([z_vec, norm_stat])
+                    cond_vec = np.concatenate([z_vec, norm_stat[end_idx]])
 
                     c_list.append(cond_vec)
                     y_list.append(f_summary)
@@ -202,7 +158,6 @@ def prepare_ctgan_dataset(latent_vectors_path=None, cleaned_csv_path=None, horiz
         c_arr = np.array(c_list, dtype=np.float32)
         y_arr = np.array(y_list, dtype=np.float32)
 
-        # Normalize Y
         y_norm = (y_arr - target_mean) / target_std
 
         c_tensor = torch.from_numpy(c_arr)
@@ -214,6 +169,11 @@ def prepare_ctgan_dataset(latent_vectors_path=None, cleaned_csv_path=None, horiz
     c_tr, y_tr, y_tr_raw, meta_tr = extract_split_tabular_windows(latents["z_train"], latents["meta_train"], "Train Set")
     c_va, y_va, y_va_raw, meta_va = extract_split_tabular_windows(latents["z_val"], latents["meta_val"], "Val Set")
     c_te, y_te, y_te_raw, meta_te = extract_split_tabular_windows(latents["z_test"], latents["meta_test"], "Test Set")
+
+    target_mean = y_tr_raw.mean(axis=0).astype(np.float32)
+    target_std = y_tr_raw.std(axis=0).astype(np.float32)
+    target_std[target_std < 1e-6] = 1.0
+    y_tr, y_va, y_te = [torch.from_numpy((values - target_mean) / target_std) for values in (y_tr_raw, y_va_raw, y_te_raw)]
 
     elapsed = time.time() - start_time
     print(f"  >> Tabular Extraction Completed in {elapsed:.2f}s ({len(c_tr) + len(c_va) + len(c_te):,} total windows).")
@@ -234,9 +194,6 @@ def prepare_ctgan_dataset(latent_vectors_path=None, cleaned_csv_path=None, horiz
         "static_std": torch.from_numpy(static_std)
     }
 
-# -----------------------------------------------------------------------------
-# 4. CTGAN Generator & Critic (Discriminator) Architecture
-# -----------------------------------------------------------------------------
 class ResidualDenseBlock(nn.Module):
     """Residual dense projection block with layer normalization and dropout."""
     def __init__(self, hidden_dim, dropout=0.1):
@@ -279,7 +236,6 @@ class CTGANTabularGenerator(nn.Module):
         )
 
     def forward(self, cond, noise):
-        # cond: (batch, cond_dim), noise: (batch, noise_dim)
         x = torch.cat([cond, noise], dim=-1)
         h = self.input_layer(x)
         h = self.res1(h)
@@ -310,9 +266,6 @@ class CTGANTabularDiscriminator(nn.Module):
         x = torch.cat([y, cond], dim=-1)
         return self.net(x)
 
-# -----------------------------------------------------------------------------
-# 5. Gradient Penalty for WGAN-GP
-# -----------------------------------------------------------------------------
 def compute_gradient_penalty(discriminator, real_samples, fake_samples, cond, device):
     """Computes WGAN-GP gradient penalty to enforce 1-Lipschitz continuity."""
     alpha = torch.rand(real_samples.size(0), 1, device=device)
@@ -332,9 +285,6 @@ def compute_gradient_penalty(discriminator, real_samples, fake_samples, cond, de
     gradient_penalty = ((gradients.norm(2, dim=1) - 1.0) ** 2).mean()
     return gradient_penalty
 
-# -----------------------------------------------------------------------------
-# 6. CTGAN Training Routine
-# -----------------------------------------------------------------------------
 def train_ctgan(dataset_bundle, num_epochs=20, batch_size=64, noise_dim=16, checkpoint_path="best_ctgan_generator.pt"):
     print("\n" + "=" * 75)
     print("PHASE 3: TRAINING CONDITIONAL TABULAR GAN (CTGAN / WGAN-GP)")
@@ -379,9 +329,6 @@ def train_ctgan(dataset_bundle, num_epochs=20, batch_size=64, noise_dim=16, chec
             y_b = y_batch.to(device)
             bs = c_b.size(0)
 
-            # ---------------------------------------------------------
-            # Train Discriminator / Critic (WGAN-GP)
-            # ---------------------------------------------------------
             opt_d.zero_grad()
             noise = torch.randn(bs, noise_dim, device=device)
             y_fake = generator(c_b, noise).detach()
@@ -396,16 +343,12 @@ def train_ctgan(dataset_bundle, num_epochs=20, batch_size=64, noise_dim=16, chec
             opt_d.step()
             total_d_loss += d_loss.item()
 
-            # ---------------------------------------------------------
-            # Train Generator (every n_critic iterations)
-            # ---------------------------------------------------------
             if n_batches % n_critic == 0:
                 opt_g.zero_grad()
                 noise_g = torch.randn(bs, noise_dim, device=device)
                 y_fake_g = generator(c_b, noise_g)
                 d_fake_g = discriminator(y_fake_g, c_b)
 
-                # Adversarial loss + Feature fidelity regularizer
                 g_adv_loss = -torch.mean(d_fake_g)
                 g_rec_loss = F.l1_loss(y_fake_g, y_b)
                 g_loss = g_adv_loss + (lambda_rec * g_rec_loss)
@@ -416,14 +359,13 @@ def train_ctgan(dataset_bundle, num_epochs=20, batch_size=64, noise_dim=16, chec
 
             n_batches += 1
 
-        # Validation Evaluation
         generator.eval()
         val_l1_errors = []
         with torch.no_grad():
             for c_v, y_v in val_loader:
                 c_v, y_v = c_v.to(device), y_v.to(device)
                 bs_v = c_v.size(0)
-                noise_v = torch.zeros(bs_v, noise_dim, device=device)  # deterministic zero noise for evaluation
+                noise_v = torch.zeros(bs_v, noise_dim, device=device)
                 y_pred_v = generator(c_v, noise_v)
                 val_l1_errors.append(torch.mean(torch.abs(y_pred_v - y_v)).item())
 
@@ -455,11 +397,9 @@ def train_ctgan(dataset_bundle, num_epochs=20, batch_size=64, noise_dim=16, chec
 
     elapsed = time.time() - start_time
     print(f"\n  >> CTGAN Training Complete in {elapsed:.2f}s | Best Val Norm MAE: {best_val_mae:.4f}")
+    generator.load_state_dict(torch.load(checkpoint_path, map_location=device, weights_only=True)['generator_state_dict'])
     return generator, checkpoint_path
 
-# -----------------------------------------------------------------------------
-# 7. Comprehensive Tabular Fidelity Evaluation
-# -----------------------------------------------------------------------------
 def evaluate_ctgan_fidelity(
     generator,
     dataset_bundle,
@@ -479,7 +419,6 @@ def evaluate_ctgan_fidelity(
     target_mean = dataset_bundle["target_mean"].numpy()
     target_std = dataset_bundle["target_std"].numpy()
 
-    # Generate synthetic tabular samples for each test condition
     n_test = len(c_te)
     test_loader = DataLoader(TensorDataset(c_te), batch_size=128, shuffle=False)
 
@@ -495,18 +434,18 @@ def evaluate_ctgan_fidelity(
     preds_norm = torch.cat(preds_norm, dim=0).numpy()
     preds_denorm = (preds_norm * target_std) + target_mean
 
-    # Physiological clipping
     for idx, col in enumerate(target_cols):
-        if "glucose" in col or "nocturnal_mean" in col:
+        if col in {"glucose_mean", "nocturnal_mean"}:
             preds_denorm[:, idx] = np.clip(preds_denorm[:, idx], 40.0, 500.0)
+        elif col == "glucose_std":
+            preds_denorm[:, idx] = np.clip(preds_denorm[:, idx], 0.0, 500.0)
         elif "a1c" in col:
             preds_denorm[:, idx] = np.clip(preds_denorm[:, idx], 3.5, 20.0)
         elif "count" in col:
-            preds_denorm[:, idx] = np.clip(preds_denorm[:, idx], 0.0, 100.0)
+            preds_denorm[:, idx] = np.maximum(preds_denorm[:, idx], 0.0)
         else:
             preds_denorm[:, idx] = np.clip(preds_denorm[:, idx], 0.0, 100.0)
 
-    # Compute Statistical Metrics for Tabular Fidelity
     metrics = {}
     print("\nTabular Fidelity Metrics (Real vs. CTGAN Synthetic Next 30-Day States):")
     for idx, col in enumerate(target_cols):
@@ -517,7 +456,7 @@ def evaluate_ctgan_fidelity(
         rmse = float(np.sqrt(np.mean((r_vals - s_vals) ** 2)))
         r_corr = float(np.corrcoef(r_vals, s_vals)[0, 1])
 
-        unit = "mg/dL" if "glucose" in col or "nocturnal_mean" in col else ("%" if "count" not in col else "events")
+        unit = "mg/dL" if col in {"glucose_mean", "glucose_std", "nocturnal_mean"} else ("%" if "count" not in col else "events")
         metrics[col] = {
             "mae": round(mae, 2),
             "rmse": round(rmse, 2),
@@ -528,7 +467,6 @@ def evaluate_ctgan_fidelity(
         }
         print(f"  â€¢ {col:20s}: MAE = {mae:6.2f} {unit:6s} | RMSE = {rmse:6.2f} {unit:6s} | Pearson r = {r_corr:.3f}")
 
-    # Compute Tabular Correlation Preservation Matrix (Frobenius Norm Difference)
     corr_real = np.corrcoef(y_te_raw.T)
     corr_synth = np.corrcoef(preds_denorm.T)
     corr_frobenius_diff = float(np.linalg.norm(corr_real - corr_synth, ord="fro"))
@@ -539,8 +477,7 @@ def evaluate_ctgan_fidelity(
         json.dump(metrics, f, indent=4)
     print(f"  >> Saved tabular fidelity report to '{output_json}'")
 
-    # Plot Distribution Comparisons for 6 Key Metrics
-    key_indices = [0, 2, 3, 4, 8, 10]  # glucose_mean, glucose_cv, tir_70_180, tbr_below_70, nocturnal_mean, gmi_estimated_a1c
+    key_indices = [0, 2, 3, 4, 8, 10]
     fig, axes = plt.subplots(2, 3, figsize=(16, 9))
     axes = axes.flatten()
 
@@ -566,9 +503,6 @@ def evaluate_ctgan_fidelity(
 
     return metrics
 
-# -----------------------------------------------------------------------------
-# 8. Generation Helper for Downstream Pipeline & App
-# -----------------------------------------------------------------------------
 def generate_synthetic_30d_tabular_state(
     z_vector,
     static_profile,
@@ -600,7 +534,6 @@ def generate_synthetic_30d_tabular_state(
     static_std = ckpt["static_std"].numpy()
     target_cols = ckpt["target_cols"]
 
-    # Normalize static profile
     norm_static = (static_profile - static_mean) / static_std
     cond_vec = np.concatenate([z_vector, norm_static]).astype(np.float32)
     cond_t = torch.from_numpy(cond_vec).unsqueeze(0).repeat(n_samples, 1)
@@ -611,14 +544,15 @@ def generate_synthetic_30d_tabular_state(
 
     synth_denorm = (synth_norm * target_std) + target_mean
 
-    # Physiological bounds
     for idx, col in enumerate(target_cols):
-        if "glucose" in col or "nocturnal_mean" in col:
+        if col in {"glucose_mean", "nocturnal_mean"}:
             synth_denorm[:, idx] = np.clip(synth_denorm[:, idx], 40.0, 500.0)
+        elif col == "glucose_std":
+            synth_denorm[:, idx] = np.clip(synth_denorm[:, idx], 0.0, 500.0)
         elif "a1c" in col:
             synth_denorm[:, idx] = np.clip(synth_denorm[:, idx], 3.5, 20.0)
         elif "count" in col:
-            synth_denorm[:, idx] = np.clip(synth_denorm[:, idx], 0.0, 100.0)
+            synth_denorm[:, idx] = np.maximum(synth_denorm[:, idx], 0.0)
         else:
             synth_denorm[:, idx] = np.clip(synth_denorm[:, idx], 0.0, 100.0)
 
@@ -627,9 +561,6 @@ def generate_synthetic_30d_tabular_state(
 
     return mean_projections, samples_df
 
-# -----------------------------------------------------------------------------
-# Main Entrypoint
-# -----------------------------------------------------------------------------
 def run_phase3_ctgan_pipeline(num_epochs=15):
     bundle = prepare_ctgan_dataset()
     try:

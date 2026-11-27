@@ -10,7 +10,7 @@ def button(app, label):
 
 
 def test_app_paste_review_explain_chat_edit_clear():
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    app = AppTest.from_file(str(ROOT / "Phase_5_Application" / "legacy_workspaces.py"), default_timeout=30).run()
     assert not app.exception
     app.text_area(key="report_pasted").set_value("Report date: 2026-10-01\nGlucose 146 mg/dL 70-99\nHbA1c 8.2 % 4-6")
     button(app, "Read report").click().run()
@@ -42,7 +42,7 @@ def test_app_paste_review_explain_chat_edit_clear():
 
 
 def test_app_invalid_input_and_fictional_example():
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    app = AppTest.from_file(str(ROOT / "Phase_5_Application" / "legacy_workspaces.py"), default_timeout=30).run()
     button(app, "Read report").click().run()
     assert not app.exception and app.error
     button(app, "Try a fictional example").click().run()
@@ -53,13 +53,13 @@ def test_app_invalid_input_and_fictional_example():
 
 
 def test_sessions_do_not_share_report_or_key():
-    a = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    a = AppTest.from_file(str(ROOT / "Phase_5_Application" / "legacy_workspaces.py"), default_timeout=30).run()
     a.text_area(key="report_pasted").set_value("Glucose 146 mg/dL 70-99")
     button(a, "Read report").click().run()
     next(c for c in a.checkbox if c.label.startswith("I checked")).check().run()
     button(a, "Explain reviewed findings").click().run()
     a.text_input(key="api_key").set_value("private-key-one").run()
-    b = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    b = AppTest.from_file(str(ROOT / "Phase_5_Application" / "legacy_workspaces.py"), default_timeout=30).run()
     assert "analysis" not in b.session_state
     assert "api_key" not in b.session_state
     assert b.text_area(key="report_pasted").value == ""
@@ -67,14 +67,14 @@ def test_sessions_do_not_share_report_or_key():
 
 def test_public_mode_fails_closed_without_access_token(monkeypatch):
     monkeypatch.setenv("APP_PUBLIC_DEPLOYMENT", "1")
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    app = AppTest.from_file(str(ROOT / "Phase_5_Application" / "legacy_workspaces.py"), default_timeout=30).run()
     assert not app.exception and app.error
     assert len(app.text_area) == 0
 
 
 def test_auth_wrong_and_correct_token(monkeypatch):
     monkeypatch.setenv("APP_ACCESS_TOKEN", "test-access-token")
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    app = AppTest.from_file(str(ROOT / "Phase_5_Application" / "legacy_workspaces.py"), default_timeout=30).run()
     app.text_input[0].set_value("wrong")
     button(app, "Sign in").click().run()
     assert app.error and not app.text_area
@@ -86,29 +86,29 @@ def test_auth_wrong_and_correct_token(monkeypatch):
 
 
 def test_research_is_explicit_opt_in():
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    app = AppTest.from_file(str(ROOT / "Phase_5_Application" / "legacy_workspaces.py"), default_timeout=30).run()
     app.radio[0].set_value("Diabetes research").run()
     assert not app.exception and len(app.checkbox) == 1
     assert not app.selectbox
 
 
-def test_research_live_ui_and_stale_settings():
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
+def test_research_live_ui_and_stale_settings(cohort_patient_id):
+    app = AppTest.from_file(str(ROOT / "Phase_5_Application" / "legacy_workspaces.py"), default_timeout=60).run()
     app.radio[0].set_value("Diabetes research").run()
     app.checkbox[0].check().run()
     assert not app.exception
-    app.selectbox[0].set_value("LIB193266").run()
+    app.selectbox[0].set_value(cohort_patient_id).run()
     app.slider[0].set_value(10).run()
     button(app, "Run research simulation").click().run()
     assert not app.exception and len(app.tabs) == 4
     assert len(app.get("download_button")) == 3
-    assert app.session_state.research_result["patient_id"] == "LIB193266"
+    assert app.session_state.research_result["patient_id"] == cohort_patient_id
     app.slider[0].set_value(20).run()
     assert not app.exception and not app.tabs  # prior outputs cannot masquerade as new settings
 
 
 def test_clinical_history_summary_and_simulation_navigation():
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    app = AppTest.from_file(str(ROOT / "Phase_5_Application" / "legacy_workspaces.py"), default_timeout=30).run()
     button(app, "Try a fictional example").click().run()
     next(c for c in app.checkbox if c.label.startswith("I checked")).check().run()
     button(app, "Explain reviewed findings").click().run()
@@ -121,16 +121,11 @@ def test_clinical_history_summary_and_simulation_navigation():
     assert app.text_area(key="simulation_pasted") and len(app.get("download_button")) == 1
 
 
-def test_uploaded_history_ui_inference_and_stale_result():
-    import pandas as pd
-    from healthcare_app.research import latest_contiguous_window
-    from healthcare_app.model_inputs import model_schema
-    data = pd.read_csv(ROOT / "Phase_1_Data_Preparation/cleaned_daily_multimodal_dataset.csv")
-    frame = latest_contiguous_window(data[data.Patient_ID == "LIB193266"])[["date"] + model_schema()["input_cols"]]
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
+def test_uploaded_history_ui_inference_and_stale_result(cohort_upload_frame):
+    app = AppTest.from_file(str(ROOT / "Phase_5_Application" / "legacy_workspaces.py"), default_timeout=60).run()
     app.radio(key="workspace").set_value("My glucose simulation").run()
     app.radio(key="simulation_format").set_value("Legacy multimodal daily features").run()
-    app.text_area(key="simulation_pasted").set_value(frame.to_csv(index=False))
+    app.text_area(key="simulation_pasted").set_value(cohort_upload_frame.to_csv(index=False))
     button(app, "Validate daily history").click().run()
     assert not app.exception and app.success
     assert button(app, "Simulate my glucose history").disabled
@@ -150,7 +145,7 @@ def test_measured_cgm_ui_validation_and_corrected_simulation():
     import pandas as pd
     timestamps = pd.date_range("2026-09-01", periods=30 * 96, freq="15min")
     frame = pd.DataFrame({"timestamp": timestamps.strftime("%Y-%m-%d %H:%M:%S"), "glucose_mg_dl": 150 + 30 * np.sin(np.arange(len(timestamps)) / 8)})
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
+    app = AppTest.from_file(str(ROOT / "Phase_5_Application" / "legacy_workspaces.py"), default_timeout=60).run()
     app.radio(key="workspace").set_value("My glucose simulation").run()
     app.text_area(key="simulation_cgm_pasted").set_value(frame.to_csv(index=False))
     button(app, "Validate measured CGM").click().run()

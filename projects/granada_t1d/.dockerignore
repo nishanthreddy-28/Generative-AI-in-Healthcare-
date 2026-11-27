@@ -1,6 +1,9 @@
 .git
 .env
+src/healthcare_app/local_credentials.py
 .env.*
+.streamlit/credentials.toml
+.streamlit/secrets.toml
 **/__pycache__
 **/*.pyc
 **/*.pt

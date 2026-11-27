@@ -65,7 +65,15 @@ def synthesize_summary(analysis, api_key, consent, client=None, model="gpt-6-ast
         raise LLMError("An explicit API key and consent are required.")
     if not analysis.get("user_reviewed"):
         raise LLMError("Review the extraction before requesting an LLM summary.")
-    claims = claim_library(analysis)
+    # Build provider claims from canonical outbound fields. Raw OCR units and
+    # caller-supplied evidence text must never leak through a formatted claim.
+    from .llm import external_finding, external_evidence
+    sanitized = {**analysis, 'findings': [external_finding(f) for f in analysis['findings']]}
+    sanitized['findings'] = [{**f, 'unit': f['unit'] or '(unit unavailable)'} for f in sanitized['findings']]
+    by_fid = {f['id']: f for f in sanitized['findings']}
+    sanitized['explanations'] = [{**e, 'fact': format_fact(by_fid[e['finding_id']])} for e in analysis['explanations']]
+    sanitized['evidence'] = external_evidence(analysis['evidence'])
+    claims = claim_library(sanitized)
     if len(claims) > 140:
         raise LLMError("This report set is too large for the bounded LLM summary. Use the complete local explanation or smaller report groups.")
     schema = {"type": "object", "properties": {"sections": {"type": "array", "items": {

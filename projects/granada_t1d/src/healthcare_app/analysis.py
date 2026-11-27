@@ -60,6 +60,10 @@ def build_analysis(documents, knowledge=None, *, user_reviewed=False):
         if len(units) > 1:
             warnings.append(f"{dated[0]['name']}: units differ between reports; values were not compared or converted.")
             continue
+        contexts = {(f.get('specimen', 'unspecified'), f.get('measurement_context', 'unspecified')) for f in dated}
+        if len(contexts) > 1 or any(specimen == 'unsupported' for specimen, _ in contexts):
+            warnings.append(f"{dated[0]['name']}: specimen or fasting/random context differs; values were not compared.")
+            continue
         dated.sort(key=lambda f: (f["date"], f["id"]))
         unique_dates = {f["date"] for f in dated}
         if len(unique_dates) < 2:

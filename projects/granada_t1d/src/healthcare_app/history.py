@@ -34,6 +34,13 @@ MEDICINES = {
 }
 HEADER = re.compile(r"^(diagnos(?:is|es)|assessment|past medical history|medical history|family history|medications?|medicines?|current medications?|prescriptions?)\s*[:=]\s*(.*)$", re.I)
 DATE = re.compile(r"(?:report date|collection date|sample date|collected(?: on)?|date)\s*[:=]\s*(.+)", re.I)
+HARD_BOUNDARY = re.compile(r"[;\n]|\.(?=\s|$)|\b(?:but|however|yet)\b", re.I)
+LIST_BOUNDARY = re.compile(r",(?!\d)|\b(?:and|or|nor)\b|&", re.I)
+ENTRY_BOUNDARY = re.compile(r";|,(?!\d)|\b(?:and|or|nor)\b|&", re.I)
+UNCERTAIN = re.compile(r"\b(?:rule out|r/o|possible|suspected|query|consider|uncertain|unlikely|cannot exclude|cannot rule out|not excluded|not ruled out)\b", re.I)
+NEGATIVE = re.compile(r"\b(?:no|not|denies|denied|without|negative for|ruled out|neither)\b", re.I)
+HISTORICAL = re.compile(r"\b(?:history of|previous|prior|resolved|past)\b", re.I)
+ENTRY_PREFIX = re.compile(r"^(?:(?:no evidence of|no|neither|denies|denied|without|suspected|possible|rule out|history of|not taking|stopped|discontinued|held|continue|taking|takes|start|started|current|not only|also)\s+)+", re.I)
 
 
 def _matches(text, vocabulary):
@@ -48,26 +55,89 @@ def _matches(text, vocabulary):
     return sorted(found, key=lambda item: item[1])
 
 
-def assertion(text, start, end, kind, family=False):
-    # Negation/uncertainty scope ends at a semicolon, full stop or contrast.
-    prefix = re.split(r"[;.\n]|\b(?:but|however)\b", text[:start], flags=re.I)[-1]
-    suffix = re.split(r"[;.\n]|\b(?:but|however)\b", text[end:], flags=re.I)[0]
-    scope = prefix + " " + suffix
+def assertion(text, start, end, kind, family=False, historical=False):
+    """Scope cues to an entry; propagate only defensible list assertions.
+
+    A comma alone does not establish whether an earlier negation applies. An
+    explicit local assertion takes precedence over a cue on an earlier entry.
+    """
+    prefix = HARD_BOUNDARY.split(text[:start])[-1]
+    suffix = HARD_BOUNDARY.split(text[end:])[0]
+    boundaries = list(LIST_BOUNDARY.finditer(prefix))
+    local_prefix = prefix[boundaries[-1].end():] if boundaries else prefix
+    local_suffix = LIST_BOUNDARY.split(suffix)[0]
+    # "not only X but also Y" asserts X, rather than negating it.
+    local_prefix = re.sub(r"\bnot only\b", "", local_prefix, flags=re.I)
+    scope = local_prefix + " " + local_suffix
     if family or re.search(r"\b(family history|mother|father|sister|brother|parent)\b", prefix, re.I):
         return "Family history"
-    if re.search(r"\b(no|not|denies|denied|without|negative for|ruled out)\b", prefix, re.I) or re.match(r"\s*(?:is |was )?(?:absent|ruled out|negative)\b", suffix, re.I):
-        return "Negated in report"
-    if re.search(r"\b(rule out|r/o|possible|suspected|query|consider|uncertain|unlikely)\b", prefix, re.I) or re.match(r"\s*\?", suffix) or re.search(r"\b(?:not excluded|cannot exclude)\b", scope, re.I):
+    uncertain = bool(UNCERTAIN.search(scope) or re.match(r"\s*\?", local_suffix))
+    negated = bool(NEGATIVE.search(local_prefix) or re.match(r"\s*(?:(?:is|was)\s+)?(?:absent|ruled out|negative|not present|not documented)\b", local_suffix, re.I))
+    positive = bool(re.match(r"\s*(?:(?:is|was)\s+)?(?:present|confirmed|documented|diagnosed)\b", local_suffix, re.I))
+    if uncertain or (negated and positive):
         return "Uncertain in report"
+    if negated:
+        return "Negated in report"
+    if not positive and boundaries:
+        inherited_prefix = re.sub(r"\bnot only\b", "", prefix[:boundaries[-1].start()], flags=re.I)
+        if UNCERTAIN.search(inherited_prefix):
+            return "Uncertain in report"
+        if NEGATIVE.search(inherited_prefix):
+            # "no X or Y" and "neither X nor Y" are coordinated negatives;
+            # "no X, Y" and "no X and Y" remain ambiguous without a local cue.
+            connector = boundaries[-1].group().lower()
+            return "Negated in report" if connector in {"or", "nor"} else "Uncertain in report"
     if kind == "medication":
         if re.search(r"\b(stopped|stop|discontinued|held|hold)\b", scope, re.I):
             return "Stopped/held in report"
         if re.search(r"\b(start|started|continue|taking|takes|current|prescribed)\b", scope, re.I):
             return "Listed in report"
         return "Listed in report; current use unconfirmed"
-    if re.search(r"\b(history of|previous|prior|resolved|past)\b", prefix, re.I):
+    if historical or HISTORICAL.search(prefix):
         return "Historical in report"
     return "Documented in report"
+
+
+def _clinical_statement(text, labelled):
+    # Modal/conditional education is not evidence of a patient's assertion, even
+    # when a known disease or a word such as "possible" occurs in the sentence.
+    if re.search(r"\b(?:can|may|might|could)\s+(?:cause|damage|lead|result|occur|develop|indicate|be|require|increase|reduce|help)\b", text, re.I):
+        return False
+    if re.match(r"(?:if|when|unless|patients? with|people with|in general|for example|education(?:al)?|patient education)\b", text, re.I):
+        return False
+    if labelled:
+        return True
+    return bool(re.match(r"(?:(?:the patient|patient|he|she|they)\s+)?(?:(?:was|is|has been|has|had)\s+)?(?:diagnosed with|history of|denies|denied|no evidence of|no|suspected|possible|rule out|taking|takes|stopped|continue)\b", text, re.I))
+
+
+def _unknown_entries(text, matches, kind):
+    """Retain separate labelled entries without treating dose text as a name."""
+    edges = [(-1, 0)] + [(m.start(), m.end()) for m in ENTRY_BOUNDARY.finditer(text)] + [(len(text), len(text))]
+    unknown = []
+    for previous, following in zip(edges, edges[1:]):
+        begin, finish = previous[1], following[0]
+        if any(begin <= match[1] < finish for match in matches):
+            continue
+        clause = text[begin:finish]
+        name = clause.strip(" -*•")
+        start = begin + len(clause) - len(clause.lstrip(" -*•"))
+        cue = ENTRY_PREFIX.match(name)
+        if cue:
+            start += cue.end()
+            name = name[cue.end():]
+        if kind == "medication":
+            # Splitting a list must not manufacture drugs from "and at bedtime"
+            # or comma-delimited dose/frequency continuations.
+            if not name or not name[0].isalpha() or re.match(r"(?:once|twice|three times|daily|nightly|weekly|at bedtime|every|with food|with meals|as needed|bid|tid|od|qhs)\b", name, re.I):
+                continue
+            name = re.split(r"\s+\d", name, maxsplit=1)[0]
+        name = re.split(r"\s+(?:(?:is|was)\s+)?(?:present|absent|confirmed|ruled out|not excluded)\b", name, maxsplit=1, flags=re.I)[0].strip()
+        if name.lower() in {"none", "nil", "none reported", "known diagnoses", "medications", "known medications"}:
+            continue
+        name = name[:120]
+        if name:
+            unknown.append((name, start, start + len(name)))
+    return unknown
 
 
 def extract_events(documents):
@@ -91,7 +161,7 @@ def extract_events(documents):
                     heading, body = header.groups()
                     section = "medication" if re.search("medic|prescri", heading, re.I) and "history" not in heading.lower() else "diagnosis"
                     family = heading.lower() == "family history"
-                    section = "family" if family else section
+                    section = "family" if family else ("historical" if heading.lower() in {"past medical history", "medical history"} else section)
                     text_body = body
                 elif re.match(r"^(?:[-*•]|\d+[.)])\s+", text) and section:
                     text_body = re.sub(r"^(?:[-*•]|\d+[.)])\s+", "", text)
@@ -103,36 +173,21 @@ def extract_events(documents):
                     continue
                 # Only names in explicit clinical statements are processed. A bare
                 # disease mention in education is not a patient diagnosis.
-                clinical = labelled or bool(re.search(r"\b(diagnosed with|history of|denies|no evidence of|no|suspected|possible|rule out|taking|takes|stopped|continue)\b", text_body, re.I))
+                clinical = _clinical_statement(text_body, labelled)
                 if not clinical:
                     continue
                 for kind, vocabulary in [("diagnosis", CONDITIONS), ("medication", MEDICINES)]:
-                    if labelled and section in {"medication", "diagnosis", "family"} and kind != ("diagnosis" if section == "family" else section):
+                    if labelled and kind != ("diagnosis" if section in {"family", "historical"} else section):
                         continue
                     matches = _matches(text_body, vocabulary)
                     if labelled and text_body.lower() not in {"none", "nil", "none reported", "no known diagnoses", "no medications"}:
                         # Preserve unknown names from clear labels, never classify
                         # arbitrary free text as a confirmed disease/drug.
-                        offset = 0
-                        for clause in re.split(r";", text_body):
-                            clause_start, clause_end = offset, offset + len(clause)
-                            offset = clause_end + 1
-                            if any(clause_start <= match[1] < clause_end for match in matches):
-                                continue
-                            name = clause.strip(" -*•")[:120]
-                            if name:
-                                start = clause_start + len(clause) - len(clause.lstrip(" -*•"))
-                                assertion_prefix = re.match(r"^(?:no evidence of|no|denies|suspected|possible|rule out|history of|not taking|stopped|continue)\s+", name, re.I)
-                                if assertion_prefix:
-                                    start += assertion_prefix.end()
-                                    name = name[assertion_prefix.end():]
-                                if kind == "medication":
-                                    name = re.split(r"\s+\d", name, maxsplit=1)[0]
-                                matches.append((name, start, start + len(name)))
+                        matches.extend(_unknown_entries(text_body, matches, kind))
                         matches.sort(key=lambda match: match[1])
                     for name, start, end in matches:
                         scope_end = min([m[1] for m in matches if m[1] > start] or [len(text_body)])
-                        state = assertion(text_body[:scope_end], start, end, kind, section == "family")
+                        state = assertion(text_body[:scope_end], start, end, kind, section == "family", section == "historical")
                         dose = None
                         if kind == "medication":
                             next_start = min([m[1] for m in matches if m[1] > start] or [len(text_body)])

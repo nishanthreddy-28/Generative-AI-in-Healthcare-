@@ -6,6 +6,7 @@ COPY requirements/app.txt requirements/app.txt
 RUN pip install --no-cache-dir -r requirements/app.txt
 COPY src src
 COPY Phase_5_Application/app.py Phase_5_Application/app.py
+COPY Phase_5_Application/legacy_workspaces.py Phase_5_Application/legacy_workspaces.py
 COPY app.py app.py
 COPY .streamlit/config.toml .streamlit/config.toml
 RUN useradd --create-home appuser
